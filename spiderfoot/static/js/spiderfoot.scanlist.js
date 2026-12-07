@@ -127,6 +127,17 @@ function exportSelected(type) {
     $("#loader").fadeOut(500);
 }
 
+function exposureReport() {
+    ids = getSelected();
+    if (!ids) {
+        alertify.message("Selecione pelo menos um scan para gerar o relatório de exposição.");
+        return;
+    }
+
+    sf.log("Exposure report for scans: " + ids.join(','));
+    window.location.href = docroot + '/exposurereport?ids=' + ids.join(',');
+}
+
 function reload() {
     $("#loader").show();
     showlist(globalTypes, globalFilter);
@@ -182,6 +193,7 @@ function showlisttable(types, filter, data) {
     buttons += "</div>";
 
     buttons += "<div class='btn-group pull-right'>";
+    buttons += "<button rel='tooltip' data-title='Relatório de exposição' id='btn-exposure' class='btn btn-default btn-primary'><i class='glyphicon glyphicon-list-alt glyphicon-white'></i></button>";
     buttons += "<button rel='tooltip' data-title='Re-run Selected' id='btn-rerun' class='btn btn-default'><i class='glyphicon glyphicon-repeat glyphicon-white'></i></button>";
     buttons += "<button rel='tooltip' data-title='Stop Selected' id='btn-stop' class='btn btn-default'>";
     buttons += "<i class='glyphicon glyphicon-stop glyphicon-white'></i></button>";
@@ -285,6 +297,7 @@ function showlisttable(types, filter, data) {
 
         $("#btn-delete").click(function() { deleteSelected(); });
         $("#btn-refresh").click(function() { reload(); });
+        $("#btn-exposure").click(function() { exposureReport(); });
         $("#btn-rerun").click(function() { rerunSelected(); });
         $("#btn-stop").click(function() { stopSelected(); });
         $("#checkall").click(function() { switchSelectAll(); });
