@@ -38,6 +38,7 @@ from sfscan import startSpiderFootScanner
 from spiderfoot import SpiderFootDb
 from spiderfoot import SpiderFootHelpers
 from spiderfoot import __version__
+from spiderfoot.exposure import build_exposure_report
 from spiderfoot.logger import logListenerSetup, logWorkerSetup
 
 mp.set_start_method("spawn", force=True)
@@ -660,6 +661,49 @@ class SpiderFootWebUi:
         cherrypy.response.headers['Content-Type'] = "application/json; charset=utf-8"
         cherrypy.response.headers['Pragma'] = "no-cache"
         return json.dumps(scaninfo).encode('utf-8')
+
+    @cherrypy.expose
+    def exposurereport(self: 'SpiderFootWebUi', ids: str = None, purpose: str = None) -> str:
+        """Consolidated exposure audit report for one or more scans.
+
+        Args:
+            ids (str): comma separated list of scan IDs
+            purpose (str): who authorized the audit and why
+
+        Returns:
+            str: report page HTML
+        """
+        if not ids:
+            return self.error("Nenhum scan selecionado.")
+
+        scan_ids = [i for i in ids.split(',') if i]
+        purpose = (purpose or "").strip()
+
+        dbh = SpiderFootDb(self.config)
+        scans = dict()
+        events = list()
+        correlations = dict()
+        for scan_id in scan_ids:
+            info = dbh.scanInstanceGet(scan_id)
+            if info is None:
+                continue
+            scans[scan_id] = info
+            events += dbh.scanResultEvent(scan_id)
+            correlations[scan_id] = dbh.scanCorrelationList(scan_id)
+
+        if not scans:
+            return self.error("Scan ID not found.")
+
+        templ = Template(filename='spiderfoot/templates/exposurereport.tmpl', lookup=self.lookup, input_encoding='utf-8')
+
+        if not purpose:
+            return templ.render(ids=','.join(scans.keys()), purpose=None, report=None,
+                                docroot=self.docroot, version=__version__, pageid="SCANLIST")
+
+        report = build_exposure_report(scans, events, correlations)
+        return templ.render(ids=','.join(scans.keys()), purpose=purpose, report=report,
+                            generated=time.strftime("%Y-%m-%d %H:%M:%S"),
+                            docroot=self.docroot, version=__version__, pageid="SCANLIST")
 
     @cherrypy.expose
     def scanviz(self: 'SpiderFootWebUi', id: str, gexf: str = "0") -> str:

@@ -1,0 +1,223 @@
+## -*- coding: utf-8 -*-
+<%include file="HEADER.tmpl"/>
+<style>
+  .exp-score { font-size: 48px; font-weight: bold; line-height: 1; }
+  .exp-level-Baixa { color: #3c763d; }
+  .exp-level-Moderada { color: #8a6d3b; }
+  .exp-level-Alta { color: #c7581c; }
+  .exp-level-Crítica { color: #a94442; }
+  .exp-metric { font-size: 28px; font-weight: bold; }
+  .exp-bar-row { display: flex; align-items: center; margin-bottom: 6px; }
+  .exp-bar-label { width: 220px; }
+  .exp-bar-track { flex: 1; background: rgba(128,128,128,0.15); height: 18px; border-radius: 3px; }
+  .exp-bar-fill { height: 18px; border-radius: 3px; background: #337ab7; min-width: 2px; }
+  .exp-bar-count { width: 60px; text-align: right; }
+  .exp-cat-leaks .exp-bar-fill, .exp-cat-sensitive .exp-bar-fill { background: #d9534f; }
+  .exp-cat-threat .exp-bar-fill { background: #f0ad4e; }
+  .exp-value { word-break: break-all; }
+  @media print {
+    .navbar, footer, .exp-noprint { display: none !important; }
+    body { padding: 0 !important; }
+    .panel { break-inside: avoid; }
+  }
+</style>
+<div class="container-fluid">
+% if report is None:
+  <h2>Relatório de exposição</h2>
+  <div class="alert alert-warning">
+    <b>Use este relatório só para auditar a sua própria exposição ou a de quem te autorizou.</b>
+    Juntar dados de uma pessoa sem consentimento pode violar a LGPD.
+  </div>
+  <form method="get" action="${docroot}/exposurereport" class="form-horizontal" style="max-width: 640px;">
+    <input type="hidden" name="ids" value="${ids | h}">
+    <div class="form-group">
+      <label for="purpose" class="control-label">Finalidade e autorização</label>
+      <input type="text" class="form-control" id="purpose" name="purpose" required maxlength="200"
+             placeholder="Ex.: auditoria da minha própria exposição">
+      <span class="help-block">Esse texto aparece no topo do relatório.</span>
+    </div>
+    <button type="submit" class="btn btn-primary">Gerar relatório</button>
+    <a href="${docroot}/" class="btn btn-default">Cancelar</a>
+  </form>
+% else:
+  <div class="exp-noprint" style="margin: 10px 0;">
+    <a href="${docroot}/" class="btn btn-default"><i class="glyphicon glyphicon-arrow-left"></i> Voltar</a>
+    <button class="btn btn-primary" onclick="window.print()"><i class="glyphicon glyphicon-print"></i> Imprimir / salvar PDF</button>
+  </div>
+
+  <h2>Relatório de exposição</h2>
+  <p>
+    <b>Finalidade:</b> ${purpose | h}<br>
+    <b>Gerado em:</b> ${generated | h} &middot; <b>Scans:</b> ${len(report['scans'])}
+  </p>
+
+  <div class="row">
+    <div class="col-sm-3">
+      <div class="panel panel-default"><div class="panel-body text-center">
+        <div>Exposição</div>
+        <div class="exp-score exp-level-${report['level'] | h}">${report['score']}</div>
+        <div class="exp-level-${report['level'] | h}"><b>${report['level'] | h}</b> (0 a 100)</div>
+      </div></div>
+    </div>
+    <div class="col-sm-3">
+      <div class="panel panel-default"><div class="panel-body text-center">
+        <div>Itens únicos encontrados</div>
+        <div class="exp-metric">${report['total']}</div>
+        <div class="text-muted">${report['false_positives']} falsos positivos ignorados</div>
+      </div></div>
+    </div>
+    <div class="col-sm-3">
+      <div class="panel panel-default"><div class="panel-body text-center">
+        <div>Alertas de correlação</div>
+        <div class="exp-metric">${len(report['correlations'])}</div>
+        <div>
+          <span class="label label-danger">HIGH ${report['risk_counts'].get('HIGH', 0)}</span>
+          <span class="label label-warning">MEDIUM ${report['risk_counts'].get('MEDIUM', 0)}</span>
+          <span class="label label-info">LOW ${report['risk_counts'].get('LOW', 0)}</span>
+        </div>
+      </div></div>
+    </div>
+    <div class="col-sm-3">
+      <div class="panel panel-default"><div class="panel-body text-center">
+        <%
+          leaks = [c for c in report['categories'] if c['key'] == 'leaks'][0]['count']
+        %>
+        <div>Itens em vazamentos</div>
+        <div class="exp-metric">${leaks}</div>
+        <div class="text-muted">e-mails, senhas, contas</div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-md-6">
+      <div class="panel panel-default">
+        <div class="panel-heading"><b>Achados por categoria</b></div>
+        <div class="panel-body">
+        % for cat in report['categories']:
+          <div class="exp-bar-row exp-cat-${cat['key']}">
+            <div class="exp-bar-label">${cat['label'] | h}</div>
+            <div class="exp-bar-track"><div class="exp-bar-fill" style="width: ${int(100 * cat['count'] / report['max_category_count'])}%;"></div></div>
+            <div class="exp-bar-count">${cat['count']}</div>
+          </div>
+        % endfor
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="panel panel-default">
+        <div class="panel-heading"><b>Principais fontes (módulos)</b></div>
+        <div class="panel-body">
+        <% max_mod = max([m[1] for m in report['modules']] + [1]) %>
+        % for mod, count in report['modules']:
+          <div class="exp-bar-row">
+            <div class="exp-bar-label">${mod | h}</div>
+            <div class="exp-bar-track"><div class="exp-bar-fill" style="width: ${int(100 * count / max_mod)}%;"></div></div>
+            <div class="exp-bar-count">${count}</div>
+          </div>
+        % endfor
+        % if not report['modules']:
+          <span class="text-muted">Nenhum resultado.</span>
+        % endif
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel panel-primary">
+    <div class="panel-heading"><b>O que fazer primeiro</b></div>
+    <div class="panel-body">
+    % if report['priorities']:
+      <ol>
+      % for cat in report['priorities']:
+        <li><b>${cat['label'] | h}</b> (${cat['count']} itens)
+          <ul>
+          % for advice in cat['advice']:
+            <li>${advice | h}</li>
+          % endfor
+          </ul>
+        </li>
+      % endfor
+      </ol>
+    % else:
+      <span class="text-muted">Nenhuma exposição relevante encontrada.</span>
+    % endif
+    </div>
+  </div>
+
+  % if report['correlations']:
+  <div class="panel panel-default">
+    <div class="panel-heading"><b>Alertas de correlação</b></div>
+    <table class="table table-condensed table-striped">
+      <thead><tr><th>Risco</th><th>Alerta</th><th>Regra</th><th class="text-center">Eventos</th></tr></thead>
+      <tbody>
+      % for corr in report['correlations']:
+        <%
+          css = {'HIGH': 'danger', 'MEDIUM': 'warning', 'LOW': 'info'}.get(corr['risk'], 'default')
+        %>
+        <tr>
+          <td><span class="label label-${css}">${corr['risk'] | h}</span></td>
+          <td>${corr['title'] | h}</td>
+          <td>${corr['rule'] | h}</td>
+          <td class="text-center">${corr['events']}</td>
+        </tr>
+      % endfor
+      </tbody>
+    </table>
+  </div>
+  % endif
+
+  % for cat in report['categories']:
+    % if cat['count'] and cat['key'] != 'other':
+    <div class="panel panel-default">
+      <div class="panel-heading"><b>${cat['label'] | h}</b> <span class="badge">${cat['count']}</span></div>
+      <table class="table table-condensed table-striped">
+        <thead><tr><th style="width: 22%;">Tipo</th><th>Dado</th><th style="width: 22%;">Encontrado por</th><th class="text-center" style="width: 8%;">Scans</th></tr></thead>
+        <tbody>
+        % for item in cat['items']:
+          <tr>
+            <td>${item['type_descr'] | h}</td>
+            <td class="exp-value">
+            % if item['masked']:
+              <i class="text-muted">${item['value'] | h}</i>
+            % else:
+              ${item['value'] | h}
+            % endif
+            </td>
+            <td>${', '.join(item['modules']) | h}</td>
+            <td class="text-center">${len(item['scans'])}</td>
+          </tr>
+        % endfor
+        </tbody>
+      </table>
+    </div>
+    % endif
+  % endfor
+
+  <div class="panel panel-default">
+    <div class="panel-heading"><b>Scans incluídos</b></div>
+    <table class="table table-condensed">
+      <thead><tr><th>Nome</th><th>Alvo</th><th>Status</th><th class="text-center">Itens</th></tr></thead>
+      <tbody>
+      % for scan in report['scans']:
+        <tr>
+          <td><a href="${docroot}/scaninfo?id=${scan['id'] | u}">${scan['name'] | h}</a></td>
+          <td>${scan['target'] | h}</td>
+          <td>${scan['status'] | h}</td>
+          <td class="text-center">${scan['findings']}</td>
+        </tr>
+      % endfor
+      </tbody>
+    </table>
+  </div>
+
+  <p class="text-muted">
+    <b>Como a nota é calculada:</b> cada item único soma pontos conforme a categoria
+    (vazamentos 10, dados sensíveis 8, reputação 6, presença online 2, identificadores 1, infraestrutura 0,5)
+    e cada alerta de correlação soma pontos pelo risco (HIGH 15, MEDIUM 5, LOW 1).
+    A soma é convertida para uma escala de 0 a 100 que cresce cada vez mais devagar.
+    Senhas, hashes, documentos financeiros, data de nascimento e endereço nunca aparecem no relatório, só onde foram encontrados.
+  </p>
+% endif
+</div>
+<%include file="FOOTER.tmpl"/>
